@@ -1,121 +1,87 @@
 <!doctype html>
 <html>
 <head>
-  <meta charset="utf-8">
-  <title>Keystroke Dynamics</title>
+  <meta charset="utf-8" />
+  <title>Keystroke Dynamics Demo</title>
+  <style>
+    body { font-family: Arial, sans-serif; }
+    textarea { width: 100%; max-width: 700px; }
+  </style>
 </head>
 <body>
 
-<p>Type in the box:</p>
-<textarea id="box"></textarea>
+  <h3>Keystroke Dynamics (Timing Only)</h3>
 
-<p id="summary"></p>
-<p id="log"></p>
+  <p>
+    Instruction: Type the text <b>This is Line 1</b> in the box below.
+    Your <b>typing timing</b> (not the characters) is being analyzed.
+  </p>
+
+  <textarea id="inputBox" rows="3" placeholder="Type: This is Line 1"></textarea>
+  <br><br>
+
+  <button id="submitBtn">Submit</button>
+
+  <p><b>Collected biometric timing data:</b></p>
+  <textarea id="outputBox" rows="12" readonly></textarea>
 
 <script>
-  var box = document.getElementById("box");
-  var summary = document.getElementById("summary");
-  var log = document.getElementById("log");
+  var inputBox = document.getElementById("inputBox");
+  var outputBox = document.getElementById("outputBox");
+  var submitBtn = document.getElementById("submitBtn");
 
-  var downTime = {};
+  // Store keydown times (internal only, to compute hold time)
+  var downTimes = {}; // key: event.code, value: time
 
-  var dwellTimes = [];
-  var flightTimes = [];
-
-  var keydowns = 0;
-  var backspaces = 0;
-
-  var lastKeydownTime = 0;
-  var startTime = 0;
-
-  function average(arr) {
-    if (arr.length === 0) return 0;
-    var sum = 0;
-    for (var i = 0; i < arr.length; i++) {
-      sum += arr[i];
-    }
-    return sum / arr.length;
-  }
-
-  function calculateSpeed() {
-    var timePassed = performance.now() - startTime;
-    if (timePassed <= 0) return 0;
-    return (keydowns / timePassed) * 60000;
-  }
-
-  function calculateErrorRate() {
-    if (keydowns === 0) return 0;
-    return (backspaces / keydowns) * 100;
-  }
-
-  function addFlightTime(currentTime) {
-    if (lastKeydownTime !== 0) {
-      var flight = currentTime - lastKeydownTime;
-      flightTimes.push(flight);
-      return flight;
-    }
-    return 0;
-  }
-
-  function storeKeydown(key, time) {
-    downTime[key] = time;
-  }
-
-  function handleKeyup(key, time) {
-    if (key in downTime) {
-      var dwell = time - downTime[key];
-      dwellTimes.push(dwell);
-      delete downTime[key];
-      return dwell;
-    }
-    return 0;
-  }
-
-  function updateSummary() {
-    summary.innerHTML =
-      "Keys: " + keydowns + "<br>" +
-      "Backspace: " + backspaces + "<br>" +
-      "Speed: " + calculateSpeed() + " keys/min<br>" +
-      "Error rate: " + calculateErrorRate() + "%<br>" +
-      "Avg dwell: " + average(dwellTimes) + " ms<br>" +
-      "Avg flight: " + average(flightTimes) + " ms";
-  }
-
-  box.onkeydown = function (event) {
-    var pressTime = performance.now();
-
-    if (startTime === 0) startTime = pressTime;
-
-    keydowns++;
-
-    if (event.key === "Backspace") backspaces++;
-
-    var flight = addFlightTime(pressTime);
-    lastKeydownTime = pressTime;
-
-    storeKeydown(event.key, pressTime);
-
-    if (flight > 0) {
-      log.innerHTML += "keydown " + event.key + " , flight=" + flight + " <br>";
-    } else {
-      log.innerHTML += "keydown " + event.key + "<br>";
-    }
-
-    updateSummary();
+  // Structured biometric data (NO actual characters stored)
+  var biometricData = {
+    holdTimesMs: [],   // key hold times (ms)
+    flightTimesMs: []  // flight times (ms)
   };
 
-  box.onkeyup = function (event) {
+  var lastKeydownTime = 0;
+
+  function resetData() {
+    downTimes = {};
+    biometricData = { holdTimesMs: [], flightTimesMs: [] };
+    lastKeydownTime = 0;
+    outputBox.value = "";
+  }
+
+  inputBox.onfocus = function () {
+    // Optional: reset when user clicks into the typing box
+    resetData();
+  };
+
+  inputBox.onkeydown = function (event) {
     var pressTime = performance.now();
 
-    var dwell = handleKeyup(event.key, pressTime);
-
-    if (dwell > 0) {
-      log.innerHTML += "keyup   " + event.key + " , dwell=" + dwell + " <br>";
-    } else {
-      log.innerHTML += "keyup   " + event.key + "<br>";
+    // Flight time: time between consecutive keydowns
+    if (lastKeydownTime !== 0) {
+      biometricData.flightTimesMs.push(pressTime - lastKeydownTime);
     }
+    lastKeydownTime = pressTime;
 
-    updateSummary();
+    // Store keydown time for this physical key (event.code)
+    // Note: we are NOT storing the character typed (event.key)
+    downTimes[event.code] = pressTime;
+  };
+
+  inputBox.onkeyup = function (event) {
+    var releaseTime = performance.now();
+
+    // Hold time: keyup time - keydown time (only if we saw the keydown)
+    if (event.code in downTimes) {
+      biometricData.holdTimesMs.push(releaseTime - downTimes[event.code]);
+      delete downTimes[event.code];
+    }
+  };
+
+  submitBtn.onclick = function () {
+    // Display timing data only (no text content)
+    outputBox.value =
+      "Hold times (ms):\n" + JSON.stringify(biometricData.holdTimesMs) + "\n\n" +
+      "Flight times (ms):\n" + JSON.stringify(biometricData.flightTimesMs);
   };
 </script>
 

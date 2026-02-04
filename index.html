@@ -1,88 +1,257 @@
 <!doctype html>
 <html>
 <head>
-  <meta charset="utf-8" />
-  <title>Keystroke Dynamics Demo</title>
-  <style>
-    body { font-family: Arial, sans-serif; }
-    textarea { width: 100%; max-width: 700px; }
-  </style>
+  <meta charset="utf-8">
+  <title>Keystroke Dynamics</title>
 </head>
 <body>
 
-  <h3>Keystroke Dynamics (Timing Only)</h3>
+<p>
+  <b>Note:</b> Your typing behaviour is being analyzed for only this semester.<br>
+  ALL the collected data will be deleted upon Semester end.
+</p>
 
-  <p>
-    Instruction: Type the text <b>This is Line 1</b> in the box below.
-    Your <b>typing timing</b> (not the characters) is being analyzed.
-  </p>
+<p>Please provide your T-ID.</p>
+<input id="tidBox" type="text">
 
-  <textarea id="inputBox" rows="3" placeholder="Type: This is Line 1"></textarea>
-  <br><br>
+<p>Please Type: <b>This is Line 1</b></p>
+<textarea id="inputBox" rows="3" cols="70"></textarea>
+<br><br>
 
-  <button id="submitBtn">Submit</button>
+<button id="submitBtn">Submit</button>
+<button id="exportBtn">Export CSV</button>
+<button id="clearBtn">Clear Stored Data</button>
 
-  <p><b>Collected biometric timing data:</b></p>
-  <textarea id="outputBox" rows="12" readonly></textarea>
+<h3>Output</h3>
+<textarea id="outputBox" rows="14" cols="80" readonly></textarea>
 
 <script>
-  var inputBox = document.getElementById("inputBox");
-  var outputBox = document.getElementById("outputBox");
-  var submitBtn = document.getElementById("submitBtn");
+var tidBox = document.getElementById("tidBox");
+var inputBox = document.getElementById("inputBox");
+var outputBox = document.getElementById("outputBox");
 
-  // Store keydown times (internal only, to compute hold time)
-  var downTimes = {}; // key: event.code, value: time
+var submitBtn = document.getElementById("submitBtn");
+var exportBtn = document.getElementById("exportBtn");
+var clearBtn = document.getElementById("clearBtn");
 
-  // Structured biometric data (NO actual characters stored)
-  var biometricData = {
-    holdTimesMs: [],   // key hold times (ms)
-    flightTimesMs: []  // flight times (ms)
-  };
+function isLetterOrNumber(key) {
+  return /^[a-zA-Z0-9]$/.test(key);
+}
 
-  var lastKeydownTime = 0;
+var downTimes = [];
+var upTimes = [];
+var dwellDU = [];
+var startTime = 0;
 
-  function resetData() {
-    downTimes = {};
-    biometricData = { holdTimesMs: [], flightTimesMs: [] };
-    lastKeydownTime = 0;
-    outputBox.value = "";
+function resetTypingCapture() {
+  downTimes = [];
+  upTimes = [];
+  dwellDU = [];
+  startTime = 0;
+  outputBox.value = "";
+}
+
+inputBox.onfocus = function () {
+  resetTypingCapture();
+};
+
+inputBox.onkeydown = function (event) {
+  if (!isLetterOrNumber(event.key)) return;
+
+  var t = performance.now();
+  if (startTime === 0) startTime = t;
+
+  downTimes.push(t);
+};
+
+inputBox.onkeyup = function (event) {
+  if (!isLetterOrNumber(event.key)) return;
+
+  var t = performance.now();
+  upTimes.push(t);
+
+  var i = dwellDU.length;
+  if (i < downTimes.length) {
+    dwellDU.push(t - downTimes[i]);
+  }
+};
+
+function loadObj(key, fallback) {
+  var s = localStorage.getItem(key);
+  if (!s) return fallback;
+  return JSON.parse(s);
+}
+
+function saveObj(key, obj) {
+  localStorage.setItem(key, JSON.stringify(obj));
+}
+
+function downloadCSV(filename, csvText) {
+  var blob = new Blob([csvText], { type: "text/csv" });
+  var url = URL.createObjectURL(blob);
+
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+function makeHeader(prefix, count) {
+  var arr = [];
+  for (var i = 1; i <= count; i++) arr.push(prefix + i);
+  return arr;
+}
+
+function buildIdentificationCSV(tidToStudent) {
+  var csv = "Student,T-ID\n";
+  for (var tid in tidToStudent) {
+    csv += tidToStudent[tid] + "," + tid + "\n";
+  }
+  return csv;
+}
+
+function buildDatasetCSV(rows) {
+  var maxDU = 0, maxDD = 0, maxUD = 0, maxUU = 0, maxDUF = 0;
+
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (r.DU.length > maxDU) maxDU = r.DU.length;
+    if (r.DD.length > maxDD) maxDD = r.DD.length;
+    if (r.UD.length > maxUD) maxUD = r.UD.length;
+    if (r.UU.length > maxUU) maxUU = r.UU.length;
+    if (r.DUF.length > maxDUF) maxDUF = r.DUF.length;
   }
 
-  inputBox.onfocus = function () {
-    // Optional: reset when user clicks into the typing box
-    resetData();
-  };
+  var header = [];
+  header.push("Student");
+  header = header.concat(makeHeader("DU", maxDU));
+  header = header.concat(makeHeader("DD", maxDD));
+  header = header.concat(makeHeader("UD", maxUD));
+  header = header.concat(makeHeader("UU", maxUU));
+  header = header.concat(makeHeader("DUF", maxDUF));
+  header.push("TotalTime");
 
-  inputBox.onkeydown = function (event) {
-    var pressTime = performance.now();
+  var csv = header.join(",") + "\n";
 
-    // Flight time: time between consecutive keydowns
-    if (lastKeydownTime !== 0) {
-      biometricData.flightTimesMs.push(pressTime - lastKeydownTime);
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var line = [];
+
+    line.push(r.student);
+
+    for (var j = 0; j < maxDU; j++) line.push(j < r.DU.length ? r.DU[j] : "");
+    for (var j = 0; j < maxDD; j++) line.push(j < r.DD.length ? r.DD[j] : "");
+    for (var j = 0; j < maxUD; j++) line.push(j < r.UD.length ? r.UD[j] : "");
+    for (var j = 0; j < maxUU; j++) line.push(j < r.UU.length ? r.UU[j] : "");
+    for (var j = 0; j < maxDUF; j++) line.push(j < r.DUF.length ? r.DUF[j] : "");
+
+    line.push(r.total);
+
+    csv += line.join(",") + "\n";
+  }
+
+  return csv;
+}
+
+submitBtn.onclick = function () {
+
+  var tid = tidBox.value.trim();
+  if (tid === "") {
+    alert("Please enter your T-ID.");
+    return;
+  }
+  if (startTime === 0) {
+    alert("Please type the sentence first.");
+    return;
+  }
+
+  var submitTime = performance.now();
+  var totalTime = submitTime - startTime;
+
+  var DD = [];
+  var UD = [];
+  var UU = [];
+  var DUF = [];
+
+  for (var i = 0; i < downTimes.length - 1; i++) {
+    if (i + 1 < upTimes.length) {
+      var down1 = downTimes[i];
+      var down2 = downTimes[i + 1];
+      var up1 = upTimes[i];
+      var up2 = upTimes[i + 1];
+
+      DD.push(down2 - down1);
+      UD.push(down2 - up1);
+      UU.push(up2 - up1);
+      DUF.push(up2 - down1);
     }
-    lastKeydownTime = pressTime;
+  }
 
-    // Store keydown time for this physical key (event.code)
-    // Note: we are NOT storing the character typed (event.key)
-    downTimes[event.code] = pressTime;
-  };
+  var tidToStudent = loadObj("tidToStudent", {});
+  var datasetRows = loadObj("datasetRows", []);
+  var studentCount = loadObj("studentCount", 0);
+  var attemptCountByTid = loadObj("attemptCountByTid", {});
 
-  inputBox.onkeyup = function (event) {
-    var releaseTime = performance.now();
+  var studentLabel;
+  if (tid in tidToStudent) {
+    studentLabel = tidToStudent[tid];
+  } else {
+    studentCount++;
+    studentLabel = "student" + studentCount;
+    tidToStudent[tid] = studentLabel;
+  }
 
-    // Hold time: keyup time - keydown time (only if we saw the keydown)
-    if (event.code in downTimes) {
-      biometricData.holdTimesMs.push(releaseTime - downTimes[event.code]);
-      delete downTimes[event.code];
-    }
-  };
+  if (!(tid in attemptCountByTid)) attemptCountByTid[tid] = 0;
+  attemptCountByTid[tid]++;
+  var attemptNum = attemptCountByTid[tid];
 
-  submitBtn.onclick = function () {
-    // Display timing data only (no text content)
-    outputBox.value =
-      "Hold times (ms):\n" + JSON.stringify(biometricData.holdTimesMs) + "\n\n" +
-      "Flight times (ms):\n" + JSON.stringify(biometricData.flightTimesMs);
-  };
+  datasetRows.push({
+    student: studentLabel,
+    tid: tid,
+    attempt: attemptNum,
+    DU: dwellDU.slice(),
+    DD: DD.slice(),
+    UD: UD.slice(),
+    UU: UU.slice(),
+    DUF: DUF.slice(),
+    total: totalTime
+  });
+
+  saveObj("tidToStudent", tidToStudent);
+  saveObj("datasetRows", datasetRows);
+  saveObj("studentCount", studentCount);
+  saveObj("attemptCountByTid", attemptCountByTid);
+
+  outputBox.value =
+    "Student: " + studentLabel + "\n" +
+    "Attempt: " + attemptNum + "\n\n" +
+    "Total time: " + totalTime + " ms\n\n" +
+    "DU: " + JSON.stringify(dwellDU) + "\n" +
+    "DD: " + JSON.stringify(DD) + "\n" +
+    "UD: " + JSON.stringify(UD) + "\n" +
+    "UU: " + JSON.stringify(UU) + "\n" +
+    "DUF: " + JSON.stringify(DUF);
+
+  inputBox.value = "";
+};
+
+exportBtn.onclick = function () {
+  var tidToStudent = loadObj("tidToStudent", {});
+  var datasetRows = loadObj("datasetRows", []);
+
+  downloadCSV("identification.csv", buildIdentificationCSV(tidToStudent));
+  downloadCSV("dataset.csv", buildDatasetCSV(datasetRows));
+};
+
+clearBtn.onclick = function () {
+  localStorage.clear();
+  resetTypingCapture();
+  tidBox.value = "";
+  inputBox.value = "";
+  alert("Stored data cleared.");
+};
 </script>
 
 </body>

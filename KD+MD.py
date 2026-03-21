@@ -29,13 +29,16 @@ def preprocess_data(df, target_col="Student"):
     X = X.fillna(0)
 
     scaler = StandardScaler()
-    X = scaler.fit_transform(X)
+    X_scaled = scaler.fit_transform(X)
+
+    X = pd.DataFrame(X_scaled, columns=X.columns)
 
     print("Preprocessing done")
     print("X shape:", X.shape)
     print("y shape:", y.shape)
 
     return X, y
+
 
 
 

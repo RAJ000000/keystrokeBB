@@ -2,65 +2,201 @@
 Name: Shikhar Raj
 Activity 4 
 Behaviour Biometrics
-
-Please note AI was used to generate some of the code below
-
 -->
 
 <!doctype html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Keystroke Dynamics</title>
+  <title>Keystroke and Mouse Dynamics</title>
+  <style>
+    #mouseArea {
+      width: 700px;
+      height: 320px;
+      border: 1px solid black;
+      position: relative;
+      margin-top: 10px;
+    }
+
+    .box {
+      width: 70px;
+      height: 70px;
+      background: red;
+      position: absolute;
+      cursor: grab;
+    }
+
+    #mainContent {
+      display: none;
+    }
+  </style>
 </head>
 <body>
 
+<h3>Informed Consent</h3>
+
 <p>
-  <b>Note:</b> Your typing behaviour is being analyzed for only this semester.<br>
-  ALL the collected data will be deleted upon Semester end.
+  <b>What is being collected?</b><br>
+  This activity collects behavioural biometric data from your keyboard and mouse use.
+  Keyboard data includes timing features such as key hold time and flight time.
+  Mouse data includes cursor position, timestamps, clicks, dragging, and movement-based features.
 </p>
 
-<p>Please provide your T-ID.</p>
-<input id="tidBox" type="text" >
+<p>
+  <b>Why is this data being collected?</b><br>
+  This data is being collected for educational purposes in a behavioural biometrics activity
+  to study how keyboard and mouse interaction patterns can be measured and analyzed.
+</p>
 
-<p>Please Type: <b>This is Line 1</b></p>
-<textarea id="inputBox" rows="3" cols="70"></textarea>
-<br><br>
+<p>
+  <b>How long will this data be stored?</b><br>
+  This data will only be stored for this semester and will be deleted at the end of the semester.
+</p>
 
-<button id="submitBtn">Submit</button>
-<button id="exportBtn">Export CSV</button>
-<button id="clearBtn">Clear Stored Data</button>
+<p>
+  By clicking the button below, you confirm that you understand and agree to participate in this activity.
+</p>
 
-<h3>Output</h3>
-<textarea id="outputBox" rows="14" cols="80" readonly></textarea> <br>
+<button id="consentBtn">I Agree</button>
 
-<img src="Timings.png" width="500" height="500"> <br>
-<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10474054/">Fig 2, https://pmc.ncbi.nlm.nih.gov/articles/PMC10474054/</a>
+<div id="mainContent">
+  <p>
+    <b>Note:</b> Your typing behaviour is being analyzed for only this semester.<br>
+    ALL the collected data will be deleted upon Semester end.
+  </p>
+
+  <p>Please provide your T-ID.</p>
+  <input id="tidBox" type="text">
+
+  <p>Please type freely in the box below.</p>
+  <p id="countBox">Characters typed: 0 / 35</p>
+  <textarea id="inputBox" rows="4" cols="80"></textarea>
+  <br><br>
+
+  <p><b>Mouse Interaction Area</b></p>
+  <p id="mouseInstruction">Finish typing 35 characters first. Then use the boxes below.</p>
+
+  <div id="mouseArea">
+    <div class="box" id="box1" style="left:20px; top:20px;"></div>
+    <div class="box" id="box2" style="left:120px; top:20px;"></div>
+    <div class="box" id="box3" style="left:220px; top:20px;"></div>
+    <div class="box" id="box4" style="left:320px; top:20px;"></div>
+  </div>
+  <br>
+
+  <button id="submitBtn">Submit</button>
+  <button id="exportBtn">Export CSV</button>
+  <button id="clearBtn">Clear Stored Data</button>
+
+  <h3>Output</h3>
+  <textarea id="outputBox" rows="24" cols="110" readonly></textarea> <br>
+
+  <img src="Timings.png" width="500" height="500"> <br>
+  <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10474054/">Fig 2, https://pmc.ncbi.nlm.nih.gov/articles/PMC10474054/</a>
+</div>
 
 <script>
+var consentBtn = document.getElementById("consentBtn");
+var mainContent = document.getElementById("mainContent");
+
+consentBtn.onclick = function () {
+  mainContent.style.display = "block";
+  consentBtn.disabled = true;
+  consentBtn.textContent = "Consent Given";
+};
+
 var tidBox = document.getElementById("tidBox");
 var inputBox = document.getElementById("inputBox");
 var outputBox = document.getElementById("outputBox");
+var mouseArea = document.getElementById("mouseArea");
+var countBox = document.getElementById("countBox");
+var mouseInstruction = document.getElementById("mouseInstruction");
 
 var submitBtn = document.getElementById("submitBtn");
 var exportBtn = document.getElementById("exportBtn");
 var clearBtn = document.getElementById("clearBtn");
 
-function isLetterOrNumber(key) {
-  return /^[a-zA-Z0-9]$/.test(key);
-}
+var boxes = document.getElementsByClassName("box");
 
 var downTimes = [];
 var upTimes = [];
 var dwellDU = [];
 var startTime = 0;
 
+var mouseEvents = [];
+var typedCount = 0;
+var minCharactersRequired = 35;
+var typingFinished = false;
+
+var dragBox = null;
+var dragOffsetX = 0;
+var dragOffsetY = 0;
+
+function isValidKey(key) {
+  return key.length === 1;
+}
+
+function updateCharacterCount() {
+  countBox.textContent = "Characters typed: " + typedCount + " / " + minCharactersRequired;
+}
+
+function cycleColor(box) {
+  var current = box.style.background;
+
+  if (current === "red") {
+    box.style.background = "blue";
+  } else if (current === "blue") {
+    box.style.background = "green";
+  } else {
+    box.style.background = "red";
+  }
+}
+
+function resetBoxes() {
+  boxes[0].style.left = "20px";
+  boxes[0].style.top = "20px";
+  boxes[1].style.left = "120px";
+  boxes[1].style.top = "20px";
+  boxes[2].style.left = "220px";
+  boxes[2].style.top = "20px";
+  boxes[3].style.left = "320px";
+  boxes[3].style.top = "20px";
+
+  for (var i = 0; i < boxes.length; i++) {
+    boxes[i].style.background = "red";
+  }
+}
+
 function resetTypingCapture() {
   downTimes = [];
   upTimes = [];
   dwellDU = [];
   startTime = 0;
+  mouseEvents = [];
+  typedCount = 0;
+  typingFinished = false;
+  dragBox = null;
   outputBox.value = "";
+  inputBox.disabled = false;
+  updateCharacterCount();
+  mouseInstruction.textContent = "Finish typing 35 characters first. Then use the boxes below.";
+  resetBoxes();
+}
+
+function recordMouseEvent(event, clicked) {
+  if (!typingFinished) return;
+
+  var rect = mouseArea.getBoundingClientRect();
+  var x = event.clientX - rect.left;
+  var y = event.clientY - rect.top;
+  var t = performance.now();
+
+  mouseEvents.push({
+    time: t,
+    x: x,
+    y: y,
+    click: clicked ? "Yes" : "No"
+  });
 }
 
 inputBox.onfocus = function () {
@@ -68,7 +204,13 @@ inputBox.onfocus = function () {
 };
 
 inputBox.onkeydown = function (event) {
-  if (!isLetterOrNumber(event.key)) return;
+  if (typingFinished) {
+    event.preventDefault();
+    return;
+  }
+
+  if (!isValidKey(event.key)) return;
+  if (event.repeat) return;
 
   var t = performance.now();
   if (startTime === 0) startTime = t;
@@ -77,7 +219,8 @@ inputBox.onkeydown = function (event) {
 };
 
 inputBox.onkeyup = function (event) {
-  if (!isLetterOrNumber(event.key)) return;
+  if (typingFinished) return;
+  if (!isValidKey(event.key)) return;
 
   var t = performance.now();
   upTimes.push(t);
@@ -85,9 +228,74 @@ inputBox.onkeyup = function (event) {
   var i = dwellDU.length;
   if (i < downTimes.length) {
     dwellDU.push(t - downTimes[i]);
+    typedCount++;
+    updateCharacterCount();
+  }
+
+  if (typedCount >= minCharactersRequired) {
+    typingFinished = true;
+    inputBox.disabled = true;
+    mouseInstruction.textContent = "Typing finished. Now click and drag the boxes in the mouse interaction area.";
   }
 };
 
+mouseArea.addEventListener("mousemove", function(event) {
+  if (!typingFinished) return;
+
+  if (dragBox !== null) {
+    var rect = mouseArea.getBoundingClientRect();
+    var newX = event.clientX - rect.left - dragOffsetX;
+    var newY = event.clientY - rect.top - dragOffsetY;
+
+    if (newX < 0) newX = 0;
+    if (newY < 0) newY = 0;
+    if (newX > mouseArea.clientWidth - dragBox.offsetWidth) {
+      newX = mouseArea.clientWidth - dragBox.offsetWidth;
+    }
+    if (newY > mouseArea.clientHeight - dragBox.offsetHeight) {
+      newY = mouseArea.clientHeight - dragBox.offsetHeight;
+    }
+
+    dragBox.style.left = newX + "px";
+    dragBox.style.top = newY + "px";
+    cycleColor(dragBox);
+  }
+
+  recordMouseEvent(event, false);
+});
+
+mouseArea.addEventListener("mousedown", function(event) {
+  if (!typingFinished) return;
+
+  if (event.target.classList.contains("box")) {
+    dragBox = event.target;
+
+    var boxRect = dragBox.getBoundingClientRect();
+    dragOffsetX = event.clientX - boxRect.left;
+    dragOffsetY = event.clientY - boxRect.top;
+
+    cycleColor(dragBox);
+  }
+
+  recordMouseEvent(event, false);
+});
+
+mouseArea.addEventListener("mouseup", function(event) {
+  if (!typingFinished) return;
+
+  dragBox = null;
+  recordMouseEvent(event, false);
+});
+
+mouseArea.addEventListener("click", function(event) {
+  if (!typingFinished) return;
+
+  if (event.target.classList.contains("box")) {
+    cycleColor(event.target);
+  }
+
+  recordMouseEvent(event, true);
+});
 
 function loadObj(key, fallback) {
   var s = localStorage.getItem(key);
@@ -145,6 +353,15 @@ function buildDatasetCSV(rows) {
   header = header.concat(makeHeader("UU", maxUU));
   header = header.concat(makeHeader("DUF", maxDUF));
   header.push("TotalTime");
+  header.push("MouseTotalDistance");
+  header.push("MouseAvgSpeed");
+  header.push("MouseMinSpeed");
+  header.push("MouseMaxSpeed");
+  header.push("MouseAvgAcceleration");
+  header.push("MouseClickCount");
+  header.push("MouseFirstClickTime");
+  header.push("MouseAvgPause");
+  header.push("MouseDirectionChanges");
 
   var csv = header.join(",") + "\n";
 
@@ -161,6 +378,15 @@ function buildDatasetCSV(rows) {
     for (var j = 0; j < maxDUF; j++) line.push(j < r.DUF.length ? r.DUF[j] : "");
 
     line.push(r.total);
+    line.push(r.mouseTotalDistance);
+    line.push(r.mouseAvgSpeed);
+    line.push(r.mouseMinSpeed);
+    line.push(r.mouseMaxSpeed);
+    line.push(r.mouseAvgAcceleration);
+    line.push(r.mouseClickCount);
+    line.push(r.mouseFirstClickTime);
+    line.push(r.mouseAvgPause);
+    line.push(r.mouseDirectionChanges);
 
     csv += line.join(",") + "\n";
   }
@@ -168,15 +394,31 @@ function buildDatasetCSV(rows) {
   return csv;
 }
 
-submitBtn.onclick = function () {
+function distanceBetween(e1, e2) {
+  var dx = e2.x - e1.x;
+  var dy = e2.y - e1.y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
 
+function average(arr) {
+  if (arr.length === 0) return 0;
+  var sum = 0;
+  for (var i = 0; i < arr.length; i++) sum += arr[i];
+  return sum / arr.length;
+}
+
+submitBtn.onclick = function () {
   var tid = tidBox.value.trim();
   if (tid === "") {
     alert("Please enter your T-ID.");
     return;
   }
   if (startTime === 0) {
-    alert("Please type the sentence first.");
+    alert("Please type something first.");
+    return;
+  }
+  if (typedCount < minCharactersRequired) {
+    alert("Please type at least " + minCharactersRequired + " characters before submitting.");
     return;
   }
 
@@ -201,6 +443,67 @@ submitBtn.onclick = function () {
       DUF.push(up2 - down1);
     }
   }
+
+  var movementDistances = [];
+  var movementSpeeds = [];
+  var movementAccelerations = [];
+  var clickTimes = [];
+  var pauseBeforeClick = [];
+  var directionChanges = 0;
+  var totalDistance = 0;
+
+  for (var i = 0; i < mouseEvents.length - 1; i++) {
+    var e1 = mouseEvents[i];
+    var e2 = mouseEvents[i + 1];
+
+    var dist = distanceBetween(e1, e2);
+    var dt = e2.time - e1.time;
+
+    movementDistances.push(dist);
+    totalDistance += dist;
+
+    if (dt > 0) {
+      movementSpeeds.push(dist / dt);
+    }
+
+    if (e2.click === "Yes") {
+      clickTimes.push(e2.time);
+      pauseBeforeClick.push(dt);
+    }
+
+    if (i < mouseEvents.length - 2) {
+      var e3 = mouseEvents[i + 2];
+      var dx1 = e2.x - e1.x;
+      var dy1 = e2.y - e1.y;
+      var dx2 = e3.x - e2.x;
+      var dy2 = e3.y - e2.y;
+
+      var cross = dx1 * dy2 - dy1 * dx2;
+      if (cross !== 0) {
+        directionChanges++;
+      }
+    }
+  }
+
+  for (var i = 0; i < movementSpeeds.length - 1; i++) {
+    var speed1 = movementSpeeds[i];
+    var speed2 = movementSpeeds[i + 1];
+    var dt = mouseEvents[i + 2] ? mouseEvents[i + 2].time - mouseEvents[i + 1].time : 0;
+
+    if (dt > 0) {
+      movementAccelerations.push((speed2 - speed1) / dt);
+    }
+  }
+
+  var mouseTotalDistance = totalDistance;
+  var mouseAvgSpeed = average(movementSpeeds);
+  var mouseMinSpeed = movementSpeeds.length ? Math.min.apply(null, movementSpeeds) : 0;
+  var mouseMaxSpeed = movementSpeeds.length ? Math.max.apply(null, movementSpeeds) : 0;
+  var mouseAvgAcceleration = average(movementAccelerations);
+  var mouseClickCount = clickTimes.length;
+  var mouseFirstClickTime = clickTimes.length ? clickTimes[0] - startTime : 0;
+  var mouseAvgPause = average(pauseBeforeClick);
+  var mouseDirectionChanges = directionChanges;
 
   var tidToStudent = loadObj("tidToStudent", {});
   var datasetRows = loadObj("datasetRows", []);
@@ -229,7 +532,16 @@ submitBtn.onclick = function () {
     UD: UD.slice(),
     UU: UU.slice(),
     DUF: DUF.slice(),
-    total: totalTime
+    total: totalTime,
+    mouseTotalDistance: mouseTotalDistance,
+    mouseAvgSpeed: mouseAvgSpeed,
+    mouseMinSpeed: mouseMinSpeed,
+    mouseMaxSpeed: mouseMaxSpeed,
+    mouseAvgAcceleration: mouseAvgAcceleration,
+    mouseClickCount: mouseClickCount,
+    mouseFirstClickTime: mouseFirstClickTime,
+    mouseAvgPause: mouseAvgPause,
+    mouseDirectionChanges: mouseDirectionChanges
   });
 
   saveObj("tidToStudent", tidToStudent);
@@ -240,14 +552,28 @@ submitBtn.onclick = function () {
   outputBox.value =
     "Student: " + studentLabel + "\n" +
     "Attempt: " + attemptNum + "\n\n" +
+    "Characters typed: " + typedCount + "\n\n" +
+    "Keyboard Dynamics\n" +
     "Total time: " + totalTime + " ms\n\n" +
     "DU: " + JSON.stringify(dwellDU) + "\n" +
     "DD: " + JSON.stringify(DD) + "\n" +
     "UD: " + JSON.stringify(UD) + "\n" +
     "UU: " + JSON.stringify(UU) + "\n" +
-    "DUF: " + JSON.stringify(DUF);
+    "DUF: " + JSON.stringify(DUF) + "\n\n" +
+    "Mouse Dynamics\n" +
+    "Mouse Events: " + JSON.stringify(mouseEvents) + "\n\n" +
+    "TotalDistance: " + mouseTotalDistance + "\n" +
+    "AvgSpeed: " + mouseAvgSpeed + "\n" +
+    "MinSpeed: " + mouseMinSpeed + "\n" +
+    "MaxSpeed: " + mouseMaxSpeed + "\n" +
+    "AvgAcceleration: " + mouseAvgAcceleration + "\n" +
+    "ClickCount: " + mouseClickCount + "\n" +
+    "FirstClickTime: " + mouseFirstClickTime + "\n" +
+    "AvgPause: " + mouseAvgPause + "\n" +
+    "DirectionChanges: " + mouseDirectionChanges;
 
   inputBox.value = "";
+  inputBox.disabled = false;
 };
 
 exportBtn.onclick = function () {
@@ -263,8 +589,12 @@ clearBtn.onclick = function () {
   resetTypingCapture();
   tidBox.value = "";
   inputBox.value = "";
+  inputBox.disabled = false;
   alert("Stored data cleared.");
 };
+
+updateCharacterCount();
+resetBoxes();
 </script>
 
 </body>
